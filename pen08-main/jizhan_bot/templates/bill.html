@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>账单详情 - 记账机器人</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .main-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 2rem 0;
+            margin-bottom: 2rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        
+        .bill-card {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            border: none;
+            margin-bottom: 2rem;
+            overflow: hidden;
+        }
+        
+        .stats-card {
+            background: white;
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            text-align: center;
+            height: 100%;
+            border: none;
+            transition: transform 0.3s ease;
+        }
+        
+        .stats-card:hover {
+            transform: translateY(-5px);
+        }
+        
+        .stats-number {
+            font-size: 2rem;
+            font-weight: bold;
+            margin-bottom: 0.5rem;
+        }
+        
+        .record-item {
+            background: white;
+            border-radius: 10px;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+            border-left: 4px solid;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+        
+        .record-deposit { border-left-color: #28a745; }
+        .record-withdraw { border-left-color: #dc3545; }
+        .record-correction { border-left-color: #ffc107; }
+        
+        .amount-positive { color: #28a745; font-weight: bold; }
+        .amount-negative { color: #dc3545; font-weight: bold; }
+        
+        .loading-spinner {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 300px;
+        }
+    </style>
+</head>
+<body>
+    <!-- 主标题区域 -->
+    <div class="main-header">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-8">
+                    <h1 class="mb-0">
+                        <i class="fas fa-file-invoice-dollar me-3"></i>
+                        账单详情
+                    </h1>
+                    <p class="mb-0 mt-2 opacity-75" id="group-name">加载中...</p>
+                </div>
+                <div class="col-md-4 text-end">
+                    <button class="btn btn-light" onclick="refreshData()">
+                        <i class="fas fa-sync-alt me-2"></i>刷新数据
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <!-- 加载状态 -->
+        <div id="loading" class="loading-spinner">
+            <div class="text-center">
+                <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+                    <span class="visually-hidden">加载中...</span>
+                </div>
+                <p class="mt-3 text-muted">正在加载账单数据...</p>
+            </div>
+        </div>
+
+        <!-- 主要内容区域 -->
+        <div id="content" style="display: none;">
+            <!-- 账单概要 -->
+            <div class="bill-card">
+                <div class="card-body p-4">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h5 class="mb-3">
+                                <i class="fas fa-info-circle me-2"></i>账单信息
+                            </h5>
+                            <p><i class="fas fa-cog me-2"></i>记账模式: <span id="accounting-mode" class="badge bg-primary">-</span></p>
+                            <p><i class="fas fa-exchange-alt me-2"></i>汇率: <span id="exchange-rate" class="fw-bold">-</span></p>
+                            <p><i class="fas fa-clock me-2"></i>生成时间: <span id="generated-time" class="text-muted">-</span></p>
+                        </div>
+                        <div class="col-md-6">
+                            <h5 class="mb-3">
+                                <i class="fas fa-calculator me-2"></i>净结算
+                            </h5>
+                            <div class="text-center">
+                                <div class="stats-number" id="net-amount" style="font-size: 3rem;">-</div>
+                                <div class="text-muted">总计金额</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 统计卡片 -->
+            <div class="row mb-4">
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <div class="stats-card">
+                        <div class="stats-number text-success" id="total-deposit">0</div>
+                        <div class="text-muted">
+                            <i class="fas fa-arrow-up me-1"></i>
+                            <span id="deposit-label">入款</span>
+                        </div>
+                        <small class="text-muted" id="deposit-count">0 笔</small>
+                    </div>
+                </div>
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <div class="stats-card">
+                        <div class="stats-number text-danger" id="total-withdraw">0</div>
+                        <div class="text-muted">
+                            <i class="fas fa-arrow-down me-1"></i>
+                            <span id="withdraw-label">下发</span>
+                        </div>
+                        <small class="text-muted" id="withdraw-count">0 笔</small>
+                    </div>
+                </div>
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <div class="stats-card">
+                        <div class="stats-number text-warning" id="total-correction">0</div>
+                        <div class="text-muted">
+                            <i class="fas fa-edit me-1"></i>修正
+                        </div>
+                        <small class="text-muted" id="correction-count">0 笔</small>
+                    </div>
+                </div>
+                <div class="col-lg-3 col-md-6 mb-3">
+                    <div class="stats-card">
+                        <div class="stats-number text-info" id="total-records">0</div>
+                        <div class="text-muted">
+                            <i class="fas fa-list me-1"></i>总记录
+                        </div>
+                        <small class="text-muted">全部交易</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 交易记录详情 -->
+            <div class="bill-card">
+                <div class="card-header bg-primary text-white">
+                    <h4 class="mb-0">
+                        <i class="fas fa-list-alt me-2"></i>交易记录明细
+                    </h4>
+                </div>
+                <div class="card-body p-4">
+                    <div id="records-container">
+                        <div class="text-center text-muted py-5">
+                            <i class="fas fa-inbox fa-3x mb-3"></i>
+                            <p>暂无交易记录</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 操作按钮 -->
+            <div class="text-center mb-5">
+                <button class="btn btn-outline-secondary" onclick="shareLink()">
+                    <i class="fas fa-share-alt me-2"></i>分享链接
+                </button>
+            </div>
+        </div>
+
+        <!-- 错误状态 -->
+        <div id="error" style="display: none;" class="text-center py-5">
+            <div class="bill-card">
+                <div class="card-body p-5">
+                    <i class="fas fa-exclamation-triangle fa-3x text-warning mb-3"></i>
+                    <h4>加载失败</h4>
+                    <p class="text-muted mb-4" id="error-message">获取账单数据时发生错误</p>
+                    <button class="btn btn-primary" onclick="refreshData()">
+                        <i class="fas fa-redo me-2"></i>重新加载
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 获取URL参数
+        const groupId = -1002811295854;  // 演示群组ID
+        const sessionId = "";
+        
+        // 页面加载完成后获取数据
+        document.addEventListener('DOMContentLoaded', function() {
+            loadBillData();
+        });
+
+        // 加载账单数据
+        async function loadBillData() {
+            try {
+                showLoading();
+                
+                let url = `/api/bill/${groupId}`;
+                if (sessionId) {
+                    url += `?session_id=${sessionId}`;
+                }
+                
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (response.ok) {
+                    displayBillData(data);
+                    showContent();
+                } else {
+                    throw new Error(data.error || '获取数据失败');
+                }
+            } catch (error) {
+                console.error('加载账单数据失败:', error);
+                showError(error.message);
+            }
+        }
+
+        // 显示账单数据
+        function displayBillData(data) {
+            const { group_info, records, statistics } = data;
+            
+            // 设置群组信息
+            document.getElementById('group-name').textContent = group_info.group_name || `群组 ${group_info.group_id}`;
+            document.getElementById('accounting-mode').textContent = group_info.mode_name;
+            document.getElementById('exchange-rate').textContent = `${group_info.exchange_rate} CNY/USDT`;
+            document.getElementById('generated-time').textContent = data.generated_at;
+            
+            // 设置统计数据
+            document.getElementById('total-deposit').textContent = formatAmount(statistics.total_deposit);
+            document.getElementById('total-withdraw').textContent = formatAmount(statistics.total_withdraw);
+            document.getElementById('total-correction').textContent = formatAmount(statistics.total_correction);
+            document.getElementById('total-records').textContent = statistics.total_count;
+            document.getElementById('net-amount').textContent = formatAmount(statistics.net_amount);
+            
+            // 设置计数
+            document.getElementById('deposit-count').textContent = `${statistics.deposit_count} 笔`;
+            document.getElementById('withdraw-count').textContent = `${statistics.withdraw_count} 笔`;
+            document.getElementById('correction-count').textContent = `${statistics.correction_count} 笔`;
+            
+            // 根据模式调整标签
+            if (group_info.accounting_mode === 'GAME') {
+                document.getElementById('deposit-label').textContent = '上分';
+                document.getElementById('withdraw-label').textContent = '下分';
+            }
+            
+            // 设置净金额颜色
+            const netAmountEl = document.getElementById('net-amount');
+            if (statistics.net_amount > 0) {
+                netAmountEl.className = 'stats-number text-success';
+            } else if (statistics.net_amount < 0) {
+                netAmountEl.className = 'stats-number text-danger';
+            } else {
+                netAmountEl.className = 'stats-number text-muted';
+            }
+            
+            // 显示交易记录
+            displayRecords(records, group_info.accounting_mode);
+        }
+
+        // 显示交易记录
+        function displayRecords(records, mode) {
+            const container = document.getElementById('records-container');
+            
+            if (records.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center text-muted py-5">
+                        <i class="fas fa-inbox fa-3x mb-3"></i>
+                        <p>暂无交易记录</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            const recordsHtml = records.map(record => {
+                const recordType = getRecordTypeInfo(record.record_type, mode);
+                const amount = formatAmount(record.amount);
+                const time = new Date(record.created_at).toLocaleString('zh-CN');
+                
+                return `
+                    <div class="record-item record-${record.record_type}">
+                        <div class="row align-items-center">
+                            <div class="col-md-2">
+                                <span class="badge ${recordType.class}">${recordType.label}</span>
+                            </div>
+                            <div class="col-md-3">
+                                <span class="${getAmountClass(record.record_type, record.amount)}">${getAmountPrefix(record.record_type, record.amount)}${amount}</span>
+                                <small class="text-muted d-block">${record.currency}</small>
+                            </div>
+                            <div class="col-md-2">
+                                <small class="text-muted">汇率: ${record.exchange_rate}</small>
+                            </div>
+                            <div class="col-md-3">
+                                <small class="text-muted">${time}</small>
+                            </div>
+                            <div class="col-md-2">
+                                ${record.description ? `<small class="text-info">${record.description}</small>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            container.innerHTML = recordsHtml;
+        }
+
+        // 获取记录类型信息
+        function getRecordTypeInfo(type, mode) {
+            const typeMap = {
+                'deposit': mode === 'GAME' ? { label: '上分', class: 'bg-success' } : { label: '入款', class: 'bg-success' },
+                'withdraw': mode === 'GAME' ? { label: '下分', class: 'bg-danger' } : { label: '下发', class: 'bg-danger' },
+                'correction': { label: '修正', class: 'bg-warning' }
+            };
+            return typeMap[type] || { label: type, class: 'bg-secondary' };
+        }
+
+        // 获取金额样式类
+        function getAmountClass(type, amount) {
+            if (type === 'correction') {
+                return amount >= 0 ? 'amount-positive' : 'amount-negative';
+            }
+            return type === 'deposit' ? 'amount-positive' : 'amount-negative';
+        }
+
+        // 获取金额前缀
+        function getAmountPrefix(type, amount) {
+            if (type === 'deposit') return '+';
+            if (type === 'withdraw') return '-';
+            if (type === 'correction') return amount >= 0 ? '+' : '';
+            return '';
+        }
+
+        // 格式化金额
+        function formatAmount(amount) {
+            return new Intl.NumberFormat('zh-CN', { 
+                minimumFractionDigits: 2, 
+                maximumFractionDigits: 2 
+            }).format(Math.abs(amount));
+        }
+
+        // 显示加载状态
+        function showLoading() {
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('content').style.display = 'none';
+            document.getElementById('error').style.display = 'none';
+        }
+
+        // 显示内容
+        function showContent() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('content').style.display = 'block';
+            document.getElementById('error').style.display = 'none';
+        }
+
+        // 显示错误
+        function showError(message) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('content').style.display = 'none';
+            document.getElementById('error').style.display = 'block';
+            document.getElementById('error-message').textContent = message;
+        }
+
+        // 刷新数据
+        function refreshData() {
+            loadBillData();
+        }
+
+        // 分享链接
+        function shareLink() {
+            const url = window.location.href;
+            if (navigator.share) {
+                navigator.share({
+                    title: '账单详情',
+                    text: '查看我的记账账单',
+                    url: url
+                });
+            } else {
+                navigator.clipboard.writeText(url).then(() => {
+                    alert('链接已复制到剪贴板');
+                }).catch(() => {
+                    prompt('请复制链接:', url);
+                });
+            }
+        }
+    </script>
+</body>
+</html> 
